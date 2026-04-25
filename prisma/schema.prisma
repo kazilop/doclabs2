@@ -1,0 +1,706 @@
+// This is your Prisma schema file,
+// learn more about it in the docs: https://pris.ly/d/prisma-schema
+
+// Get a free hosted Postgres database in seconds: `npx create-db`
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum UserRole {
+  SUPER_ADMIN
+  COMPANY_ADMIN
+  LAB_CHIEF
+  ENGINEER
+}
+
+enum LaboratoryType {
+  LNK
+  ELECTRO_LAB
+  OTHER
+}
+
+enum PassportProfile {
+  UNIVERSAL
+  ETL
+  ACCREDITATION
+}
+
+enum DeviceStatus {
+  ACTIVE
+  PRESERVED
+  RENTED
+  IN_REPAIR
+  RETIRED
+}
+
+enum CalibrationStatus {
+  VALID
+  EXPIRING
+  EXPIRED
+}
+
+enum CertificateStatus {
+  VALID
+  EXPIRING
+  EXPIRED
+}
+
+enum MovementAction {
+  ISSUED
+  RETURNED
+  RENT_OUT
+  RENT_RETURN
+  PRESERVE
+  ACTIVATE
+  SEND_TO_REPAIR
+  RETURN_FROM_REPAIR
+  WRITE_OFF
+  OTHER
+}
+
+enum MovementTargetType {
+  ENGINEER
+  ORGANIZATION
+  LABORATORY
+  STORAGE
+  OTHER
+}
+
+enum DeviceCriticality {
+  LOW
+  MEDIUM
+  HIGH
+  CRITICAL
+}
+
+enum CapaStatus {
+  OPEN
+  INVESTIGATION
+  ACTION
+  VERIFIED
+  CLOSED
+}
+
+enum InternalAuditStatus {
+  PLANNED
+  IN_PROGRESS
+  COMPLETED
+  FOLLOWUP
+}
+
+enum EquipmentTicketStatus {
+  OPEN
+  IN_PROGRESS
+  RESOLVED
+  CANCELLED
+}
+
+enum CompetencyLevel {
+  TRAINED
+  AUTHORIZED
+  EXPERT
+}
+
+enum ControlledDocStatus {
+  DRAFT
+  EFFECTIVE
+  OBSOLETE
+}
+
+enum RiskSeverity {
+  LOW
+  MEDIUM
+  HIGH
+  CRITICAL
+}
+
+enum ScheduledEntityKind {
+  DEVICE
+  ENGINEER
+  LABORATORY
+  DOCUMENT
+  OTHER
+}
+
+model Company {
+  id                        String                     @id @default(cuid())
+  name                      String
+  legalName                 String?
+  inn                       String?
+  kpp                       String?
+  email                     String?
+  phone                     String?
+  logoUrl                   String?
+  servicePlan               String                     @default("START")
+  maxLaboratories           Int                        @default(1)
+  maxDevices                Int                        @default(500)
+  maxEngineers              Int                        @default(100)
+  enabledLabTypesCsv        String                     @default("LNK")
+  createdAt                 DateTime                   @default(now())
+  updatedAt                 DateTime                   @updatedAt
+  users                     User[]
+  laboratories              Laboratory[]
+  devices                   Device[]
+  engineers                 Engineer[]
+  auditLogs                 AuditLog[]
+  customLabTypes            CustomLabType[]
+  documentProfile           CompanyDocumentProfile?
+  movementLogs              MovementLog[]
+  engineerDeviceAssignments EngineerDeviceAssignment[]
+  capaCases                 CapaCase[]
+  internalAudits            InternalAudit[]
+  scheduledEvents           ScheduledEvent[]
+  equipmentTickets          EquipmentTicket[]
+  engineerCompetencies      EngineerCompetency[]
+  trainingRecords           TrainingRecord[]
+  controlledDocuments       ControlledDocument[]
+  suppliers                 Supplier[]
+  labEnvironmentalLogs      LabEnvironmentalLog[]
+  instrumentReservations    InstrumentReservation[]
+  labMethods                LabMethod[]
+  riskEntries               RiskEntry[]
+
+  @@index([name])
+}
+
+model CustomLabType {
+  id        String   @id @default(cuid())
+  companyId String
+  name      String
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  company   Company  @relation(fields: [companyId], references: [id], onDelete: Cascade)
+
+  @@unique([companyId, name])
+  @@index([companyId])
+}
+
+model Laboratory {
+  id                       String                @id @default(cuid())
+  companyId                String
+  name                     String
+  type                     LaboratoryType
+  customTypeName           String?
+  location                 String?
+  /**
+   * Дата окончания аккредитации — для напоминаний и статуса светофора.
+   */
+  accreditationExpiresAt   DateTime?
+  /**
+   * URL документов лаборатории (свидетельства, лицензии) — JSON-массив.
+   */
+  documentUrls             String?
+  /**
+   * Фотографии помещений лаборатории — JSON-массив URL.
+   */
+  photoUrls                String?
+  createdAt                DateTime              @default(now())
+  updatedAt                DateTime              @updatedAt
+  company             Company               @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  passport            LaboratoryPassport?
+  laboratoryDevices   LaboratoryDevice[]
+  laboratoryEngineers LaboratoryEngineer[]
+  internalAudits      InternalAudit[]
+  environmentalLogs   LabEnvironmentalLog[]
+  labMethodsList      LabMethod[]
+  riskEntries         RiskEntry[]
+
+  @@unique([companyId, name])
+  @@index([companyId])
+}
+
+model CompanyDocumentProfile {
+  id                String   @id @default(cuid())
+  companyId         String   @unique
+  ogrn              String?
+  website           String?
+  legalAddress      String?
+  postalAddress     String?
+  headName          String?
+  headPosition      String?
+  signatoryName     String?
+  signatoryPosition String?
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @updatedAt
+  company           Company  @relation(fields: [companyId], references: [id], onDelete: Cascade)
+}
+
+model LaboratoryPassport {
+  id                     String          @id @default(cuid())
+  laboratoryId           String          @unique
+  passportProfile        PassportProfile @default(UNIVERSAL)
+  labCode                String?
+  departmentName         String?
+  headName               String?
+  headPosition           String?
+  responsibleName        String?
+  responsiblePosition    String?
+  createdBasis           String?
+  scopeDescription       String?
+  methodsAndStandards    String?
+  roomsSummary           String?
+  environmentConditions  String?
+  equipmentNotes         String?
+  qualityDocuments       String?
+  registrationNumber     String?
+  registrationIssuedBy   String?
+  registrationIssuedAt   DateTime?
+  registrationValidUntil DateTime?
+  approvedAt             DateTime?
+  passportVersion        String?
+  notes                  String?
+  createdAt              DateTime        @default(now())
+  updatedAt              DateTime        @updatedAt
+  laboratory             Laboratory      @relation(fields: [laboratoryId], references: [id], onDelete: Cascade)
+}
+
+model Device {
+  id                        String                     @id @default(cuid())
+  companyId                 String
+  name                      String
+  model                     String?
+  serialNumber              String
+  manufacturer              String?
+  type                      String?
+  /**
+   * Год выпуска СИ (например из ФГИС «Аршин»).
+   */
+  manufactureYear           Int?
+  criticality               DeviceCriticality          @default(MEDIUM)
+  blockedFromUse            Boolean                    @default(false)
+  warrantyUntil             DateTime?
+  firmwareVersion           String?
+  storageConditionsNote     String?
+  photoUrl                  String?
+  /**
+   * Плановая дата следующего технического обслуживания.
+   */
+  nextMaintenanceDate       DateTime?
+  /**
+   * Информация о поставщике / сервисном центре.
+   */
+  supplierInfo              String?
+  /**
+   * Примечания по запасным частям и расходникам.
+   */
+  sparePartsNote            String?
+  status                    DeviceStatus               @default(ACTIVE)
+  createdAt                 DateTime                   @default(now())
+  updatedAt                 DateTime                   @updatedAt
+  company                   Company                    @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  calibrations              Calibration[]
+  movementLogs              MovementLog[]
+  laboratoryDevices         LaboratoryDevice[]
+  engineerDeviceAssignments EngineerDeviceAssignment[]
+  equipmentTickets          EquipmentTicket[]
+  instrumentReservations    InstrumentReservation[]
+  riskEntries               RiskEntry[]
+
+  @@unique([companyId, serialNumber])
+  @@index([companyId, status])
+}
+
+model Calibration {
+  id                String            @id @default(cuid())
+  deviceId          String
+  date              DateTime
+  expiryDate        DateTime
+  certificateNumber String
+  fileUrl           String
+  status            CalibrationStatus @default(VALID)
+  createdAt         DateTime          @default(now())
+  updatedAt         DateTime          @updatedAt
+  device            Device            @relation(fields: [deviceId], references: [id], onDelete: Cascade)
+
+  @@index([deviceId, expiryDate])
+}
+
+model MovementLog {
+  id          String             @id @default(cuid())
+  deviceId    String
+  companyId   String
+  userId      String?
+  action      MovementAction
+  targetType  MovementTargetType
+  targetId    String?
+  targetLabel String?
+  date        DateTime           @default(now())
+  comment     String?
+  createdAt   DateTime           @default(now())
+  device      Device             @relation(fields: [deviceId], references: [id], onDelete: Cascade)
+  user        User?              @relation(fields: [userId], references: [id], onDelete: SetNull)
+  company     Company            @relation(fields: [companyId], references: [id], onDelete: Cascade)
+
+  @@index([companyId, date])
+  @@index([deviceId, date])
+}
+
+model Engineer {
+  id                        String                     @id @default(cuid())
+  companyId                 String
+  fullName                  String
+  position                  String?
+  email                     String?
+  phone                     String?
+  photoUrl                  String?
+  /**
+   * Подразделение/отдел специалиста.
+   */
+  department                String?
+  /**
+   * Рейтинг специалиста (1-5), выставляется руководителем.
+   */
+  rating                    Int?
+  /**
+   * Soft-delete: уволенные специалисты (true = в архиве).
+   */
+  isArchived                Boolean                    @default(false)
+  userId                    String?                    @unique
+  createdAt                 DateTime                   @default(now())
+  updatedAt                 DateTime                   @updatedAt
+  company                   Company                    @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  linkedUser                User?                      @relation("UserEngineerProfile", fields: [userId], references: [id], onDelete: SetNull)
+  certificates              Certificate[]
+  laboratoryEngineers       LaboratoryEngineer[]
+  engineerDeviceAssignments EngineerDeviceAssignment[]
+  competencies              EngineerCompetency[]
+  trainingRecords           TrainingRecord[]
+  instrumentReservations    InstrumentReservation[]
+
+  @@index([companyId, fullName])
+}
+
+model Certificate {
+  id         String            @id @default(cuid())
+  engineerId String
+  type       String
+  number     String
+  issueDate  DateTime
+  expiryDate DateTime
+  fileUrl    String
+  status     CertificateStatus @default(VALID)
+  createdAt  DateTime          @default(now())
+  updatedAt  DateTime          @updatedAt
+  engineer   Engineer          @relation(fields: [engineerId], references: [id], onDelete: Cascade)
+
+  @@index([engineerId, expiryDate])
+}
+
+model LaboratoryDevice {
+  laboratoryId String
+  deviceId     String
+  attachedAt   DateTime   @default(now())
+  laboratory   Laboratory @relation(fields: [laboratoryId], references: [id], onDelete: Cascade)
+  device       Device     @relation(fields: [deviceId], references: [id], onDelete: Cascade)
+
+  @@id([laboratoryId, deviceId])
+  @@index([deviceId])
+}
+
+model LaboratoryEngineer {
+  laboratoryId String
+  engineerId   String
+  attachedAt   DateTime   @default(now())
+  laboratory   Laboratory @relation(fields: [laboratoryId], references: [id], onDelete: Cascade)
+  engineer     Engineer   @relation(fields: [engineerId], references: [id], onDelete: Cascade)
+
+  @@id([laboratoryId, engineerId])
+  @@index([engineerId])
+}
+
+model EngineerDeviceAssignment {
+  id         String    @id @default(cuid())
+  companyId  String
+  engineerId String
+  deviceId   String
+  issuedAt   DateTime  @default(now())
+  returnedAt DateTime?
+  comment    String?
+  engineer   Engineer  @relation(fields: [engineerId], references: [id], onDelete: Cascade)
+  device     Device    @relation(fields: [deviceId], references: [id], onDelete: Cascade)
+  company    Company   @relation(fields: [companyId], references: [id], onDelete: Cascade)
+
+  @@index([companyId, engineerId])
+  @@index([companyId, deviceId])
+  @@index([companyId, returnedAt])
+}
+
+model AuditLog {
+  id         String   @id @default(cuid())
+  companyId  String?
+  userId     String?
+  action     String
+  entityType String
+  entityId   String
+  changes    Json?
+  createdAt  DateTime @default(now())
+  user       User?    @relation(fields: [userId], references: [id], onDelete: SetNull)
+  company    Company? @relation(fields: [companyId], references: [id], onDelete: Cascade)
+
+  @@index([companyId, createdAt])
+}
+
+model User {
+  id                String        @id @default(cuid())
+  name              String?
+  email             String?       @unique
+  emailVerified     DateTime?
+  passwordHash      String?
+  image             String?
+  role              UserRole      @default(ENGINEER)
+  companyId         String?
+  isActive          Boolean       @default(true)
+  createdAt         DateTime      @default(now())
+  updatedAt         DateTime      @updatedAt
+  company           Company?      @relation(fields: [companyId], references: [id], onDelete: SetNull)
+  accounts          Account[]
+  sessions          Session[]
+  movementLogs      MovementLog[]
+  auditLogs         AuditLog[]
+  engineerAsProfile Engineer?     @relation("UserEngineerProfile")
+
+  @@index([companyId, role])
+}
+
+model Account {
+  userId            String
+  type              String
+  provider          String
+  providerAccountId String
+  refresh_token     String?
+  access_token      String?
+  expires_at        Int?
+  token_type        String?
+  scope             String?
+  id_token          String?
+  session_state     String?
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @updatedAt
+  user              User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([provider, providerAccountId])
+  @@index([userId])
+}
+
+model Session {
+  sessionToken String   @unique
+  userId       String
+  expires      DateTime
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+  user         User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([sessionToken])
+  @@index([userId])
+}
+
+model VerificationToken {
+  identifier String
+  token      String   @unique
+  expires    DateTime
+
+  @@id([identifier, token])
+}
+
+/**
+ * Несоответствия и CAPA (ISO 9001 / 17025).
+ */
+model CapaCase {
+  id          String     @id @default(cuid())
+  companyId   String
+  title       String
+  description String     @default("")
+  status      CapaStatus @default(OPEN)
+  openedAt    DateTime   @default(now())
+  closedAt    DateTime?
+  createdAt   DateTime   @default(now())
+  updatedAt   DateTime   @updatedAt
+  company     Company    @relation(fields: [companyId], references: [id], onDelete: Cascade)
+
+  @@index([companyId, status])
+}
+
+model InternalAudit {
+  id           String              @id @default(cuid())
+  companyId    String
+  laboratoryId String?
+  title        String
+  auditDate    DateTime
+  status       InternalAuditStatus @default(PLANNED)
+  findings     String              @default("")
+  createdAt    DateTime            @default(now())
+  updatedAt    DateTime            @updatedAt
+  company      Company             @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  laboratory   Laboratory?         @relation(fields: [laboratoryId], references: [id], onDelete: SetNull)
+
+  @@index([companyId, auditDate])
+}
+
+model ScheduledEvent {
+  id         String               @id @default(cuid())
+  companyId  String
+  title      String
+  dueDate    DateTime
+  entityKind ScheduledEntityKind?
+  entityId   String?
+  eventType  String               @default("")
+  isDone     Boolean              @default(false)
+  createdAt  DateTime             @default(now())
+  updatedAt  DateTime             @updatedAt
+  company    Company              @relation(fields: [companyId], references: [id], onDelete: Cascade)
+
+  @@index([companyId, dueDate])
+}
+
+model EquipmentTicket {
+  id          String                @id @default(cuid())
+  companyId   String
+  deviceId    String
+  title       String
+  description String                @default("")
+  status      EquipmentTicketStatus @default(OPEN)
+  openedAt    DateTime              @default(now())
+  closedAt    DateTime?
+  createdAt   DateTime              @default(now())
+  updatedAt   DateTime              @updatedAt
+  company     Company               @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  device      Device                @relation(fields: [deviceId], references: [id], onDelete: Cascade)
+
+  @@index([companyId, status])
+  @@index([deviceId])
+}
+
+model EngineerCompetency {
+  id         String          @id @default(cuid())
+  companyId  String
+  engineerId String
+  skillLabel String
+  level      CompetencyLevel @default(TRAINED)
+  validUntil DateTime?
+  createdAt  DateTime        @default(now())
+  updatedAt  DateTime        @updatedAt
+  company    Company         @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  engineer   Engineer        @relation(fields: [engineerId], references: [id], onDelete: Cascade)
+
+  @@index([companyId, engineerId])
+}
+
+model TrainingRecord {
+  id             String    @id @default(cuid())
+  companyId      String
+  engineerId     String
+  title          String
+  provider       String    @default("")
+  completedAt    DateTime
+  expiresAt      DateTime?
+  certificateUrl String    @default("")
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+  company        Company   @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  engineer       Engineer  @relation(fields: [engineerId], references: [id], onDelete: Cascade)
+
+  @@index([companyId, engineerId])
+}
+
+model ControlledDocument {
+  id            String              @id @default(cuid())
+  companyId     String
+  title         String
+  docCode       String              @default("")
+  version       String              @default("1.0")
+  status        ControlledDocStatus @default(DRAFT)
+  effectiveFrom DateTime?
+  reviewDue     DateTime?
+  fileUrl       String              @default("")
+  createdAt     DateTime            @default(now())
+  updatedAt     DateTime            @updatedAt
+  company       Company             @relation(fields: [companyId], references: [id], onDelete: Cascade)
+
+  @@index([companyId, status])
+}
+
+model Supplier {
+  id          String   @id @default(cuid())
+  companyId   String
+  name        String
+  inn         String?
+  serviceType String   @default("")
+  notes       String   @default("")
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+  company     Company  @relation(fields: [companyId], references: [id], onDelete: Cascade)
+
+  @@index([companyId])
+}
+
+model LabEnvironmentalLog {
+  id           String     @id @default(cuid())
+  companyId    String
+  laboratoryId String
+  recordedAt   DateTime   @default(now())
+  temperature  String     @default("")
+  humidity     String     @default("")
+  note         String     @default("")
+  createdAt    DateTime   @default(now())
+  company      Company    @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  laboratory   Laboratory @relation(fields: [laboratoryId], references: [id], onDelete: Cascade)
+
+  @@index([laboratoryId, recordedAt])
+}
+
+model InstrumentReservation {
+  id         String    @id @default(cuid())
+  companyId  String
+  deviceId   String
+  startAt    DateTime
+  endAt      DateTime
+  purpose    String    @default("")
+  engineerId String?
+  createdAt  DateTime  @default(now())
+  company    Company   @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  device     Device    @relation(fields: [deviceId], references: [id], onDelete: Cascade)
+  engineer   Engineer? @relation(fields: [engineerId], references: [id], onDelete: SetNull)
+
+  @@index([companyId, deviceId, startAt])
+}
+
+model LabMethod {
+  id           String     @id @default(cuid())
+  companyId    String
+  laboratoryId String
+  code         String     @default("")
+  title        String
+  version      String     @default("1.0")
+  note         String     @default("")
+  createdAt    DateTime   @default(now())
+  updatedAt    DateTime   @updatedAt
+  company      Company    @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  laboratory   Laboratory @relation(fields: [laboratoryId], references: [id], onDelete: Cascade)
+
+  @@index([laboratoryId])
+}
+
+model RiskEntry {
+  id           String       @id @default(cuid())
+  companyId    String
+  laboratoryId String?
+  deviceId     String?
+  title        String
+  severity     RiskSeverity @default(MEDIUM)
+  status       String       @default("OPEN")
+  mitigation   String       @default("")
+  reviewAt     DateTime?
+  createdAt    DateTime     @default(now())
+  updatedAt    DateTime     @updatedAt
+  company      Company      @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  laboratory   Laboratory?  @relation(fields: [laboratoryId], references: [id], onDelete: SetNull)
+  device       Device?      @relation(fields: [deviceId], references: [id], onDelete: SetNull)
+
+  @@index([companyId])
+}
